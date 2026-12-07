@@ -6,8 +6,8 @@ author: "benjamincrozat"
 description: "PHP 9 has no release date yet. See the breaking changes already targeting it and what to fix now before PHP 9 lands."
 categories:
   - "php"
-published_at: 2023-11-03T00:00:00+01:00
-modified_at: 2026-03-12T11:39:11+01:00
+published_at: 2023-11-02T23:00:00Z
+modified_at: 2026-12-07T12:25:43Z
 serp_title: null
 serp_description: null
 canonical_url: null
@@ -18,9 +18,9 @@ sponsored_at: null
 ---
 ## Introduction
 
-PHP 9 has no release date yet, and PHP 8.6 is next.
+PHP 9 has no official release date yet. PHP 8.6 is the current stable branch.
 
-There is still no official release date for PHP 9. What we do have is better than guesswork: the [PHP RFC index](https://wiki.php.net/rfc), the public [PHP 9 milestone in php-src](https://github.com/php/php-src/milestone/6), the [PHP 8.5 release page](https://www.php.net/releases/8.5/en.php), and the [PHP 8.6 preparation tasks list](https://wiki.php.net/todo/php86).
+There is still no official release date for PHP 9. What we do have is better than guesswork: the [PHP RFC index](https://wiki.php.net/rfc), the public [PHP 9 milestone in php-src](https://github.com/php/php-src/milestone/6), and the [PHP 8.6 release announcement](https://www.php.net/releases/8.6/en.php).
 
 Here is the short version: PHP 9 is still ahead of us, several breaking changes are already pointing to it, and you can start fixing the risky parts now.
 
@@ -31,17 +31,15 @@ There is no announced PHP 9 release date today.
 Here is the current picture:
 
 - PHP 8.5 shipped on November 20, 2025 according to the [official release page](https://www.php.net/releases/8.5/en.php).
-- PHP 8.6 already has an official [release schedule](https://wiki.php.net/todo/php86) and its current GA date is November 19, 2026.
+- [PHP 8.6 shipped on November 19, 2026](/php-86).
 - PHP 9 appears as a future target on the [RFC index](https://wiki.php.net/rfc) and in the public [php-src milestone](https://github.com/php/php-src/milestone/6), but that milestone still has no due date.
-
-That means PHP 9 is not the next train. PHP 8.6 is.
 
 ## What changed since the last update
 
 The old version of this post was still talking about PHP 9 as a distant idea. Since then, two things changed:
 
 1. [PHP 8.5 is out](/php-85), so we now have one more release worth of deprecations and cleanup work behind us.
-2. [PHP 8.6 is taking shape](/php-86), and the official schedule makes it clear that 8.6 comes before any PHP 9 release.
+2. [PHP 8.6 is out](/php-86). You can already run your test suite on it and start clearing deprecations.
 
 That changes the angle of the post. The main value is no longer speculation about a date. It is understanding which removals and error promotions are already visible, so you can fix your code early.
 
@@ -159,7 +157,7 @@ This is the boring but effective plan:
 5. Replace `Serializable` with `__serialize()` and `__unserialize()`.
 6. Initialize arrays explicitly instead of depending on `false`.
 
-If you want a better upgrade path, start with [PHP 8.5](/php-85) and keep an eye on [PHP 8.6](/php-86). That is where the cleanup work becomes visible first.
+If you want a better upgrade path, run your suite on a [current, supported PHP release](/latest-php-version) and fix the deprecations it reports. My [PHP 8.6 upgrade checks](/php-86) are a place to start.
 
 ## Can you test PHP 9 today?
 
@@ -169,7 +167,7 @@ For now, the best way to get ready is to follow the RFCs, watch the public PHP 9
 
 If you are treating PHP 9 as a cleanup project instead of a date on a calendar, these are the next reads I would keep nearby:
 
-- [See what's already confirmed for PHP 8.6](/php-86)
+- [See what shipped in PHP 8.6](/php-86)
 - [See what PHP 8.5 changes before you upgrade](/php-85)
 - [Fix old-style constructors before PHP breaks them](/methods-same-name-class-constructors-future-version-php)
 - [Check whether your PHP version is part of the problem](/check-php-version)

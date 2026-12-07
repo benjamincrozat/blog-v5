@@ -3,12 +3,12 @@ id: "01KKEW275Z8QCA298G8Z5CAEC5"
 title: "Laravel 419 Page Expired: fixes that work"
 slug: "419-page-expired-laravel"
 author: "benjamincrozat"
-description: "Fix Laravel 419 Page Expired errors by checking @csrf, expired sessions, XSRF headers, cookie domains, SameSite settings, HTTPS, and Laravel 11 CSRF exclusions."
+description: "Reproduce and fix Laravel 419 Page Expired. Use the browser to check the CSRF token, session cookie, and Sanctum requests."
 categories:
   - "laravel"
   - "security"
-published_at: 2023-06-26T00:00:00+02:00
-modified_at: 2026-03-14T10:04:32Z
+published_at: 2023-06-25T22:00:00Z
+modified_at: 2026-12-07T12:25:43Z
 serp_title: null
 serp_description: null
 canonical_url: null
@@ -17,243 +17,40 @@ image_disk: "cloudflare-images"
 image_path: "images/posts/01K29KAP8DWT3PCD8NPJ5AYEPE.png"
 sponsored_at: null
 ---
-## Introduction
+**Laravel's 419 Page Expired usually means the request reached the CSRF token check and Laravel couldn't match it to the session.** That token helps Laravel check that your form belongs to the session that sent it. Open your browser's Network tab before editing any config. You're looking for the failed request, what token it sent, and whether it carried the session cookie.
 
-Laravel 419 Page Expired usually means the CSRF token or session cookie no longer matches the request. Start with `@csrf`, refresh expired sessions, confirm your AJAX headers, and then check cookie and session settings if the problem keeps coming back.
+## Reproduce the 419 in a Laravel 13 form
 
-Note: **419 Page Expired is a non‑standard status code** that Laravel uses for CSRF token mismatches or expired/rotated sessions; it is not an IANA HTTP status. See the [list of HTTP status codes](https://en.wikipedia.org/wiki/List_of_HTTP_status_codes) for context.
+I tried this on Laravel 13.45.0 over plain HTTP on a local `.test` hostname. I submitted a Blade form without `@csrf` and got **419 Page Expired**. I added `@csrf` and submitted the same form again. It returned **200** and saved the form.
 
-## How to fix Laravel 419 Page Expired quickly
-
-1) Ensure every form includes `@csrf`.
-2) If you were idle, refresh the page to get a fresh session token; this works as designed.
-3) For AJAX, make sure the request sends `X-CSRF-TOKEN` or `X-XSRF-TOKEN`. Axios often handles this automatically on same‑origin requests.
-4) Verify session and cookie config: lifetime, `same_site`, `secure`, and `SESSION_DOMAIN` aligned to your domain scheme.
-5) If needed for webhooks, exclude routes from CSRF checks using `validateCsrfTokens` in Laravel 11. Details below.
-
-Quick checklist (snippet‑friendly): check `@csrf`, then your session driver, `SESSION_DOMAIN`, and whether cookies are sticking across requests. This mirrors common advice in the long‑running [Stack Overflow thread](https://stackoverflow.com/questions/52583886/post-request-in-laravel-error-419-sorry-your-session-419-your-page-has-exp). See the [troubleshooting checklist](#troubleshooting-checklist) for a deeper pass.
-
-## Why a 419 happens in Laravel
-
-### CSRF token and session basics
-
-Laravel generates a CSRF token per user session and verifies it on state‑changing requests. The token is tied to the session; a so‑called “token expired” situation usually means the session expired or was regenerated, which causes a mismatch until the page is refreshed. See Laravel’s [CSRF documentation](https://laravel.com/docs/csrf).
-
-### Common root causes
-
-- Missing `@csrf` on forms.
-- Session expired or regenerated.
-- `XSRF-TOKEN` cookie present but the request header is missing on AJAX.
-- `SESSION_DOMAIN` misconfigured or cross‑subdomain usage without a proper cookie domain.
-- Mixing HTTPS and HTTP between page load and request.
-
-## Fixes in detail
-
-### Forms
-
-Always include the directive in Blade forms:
-
-```html
-<form method="POST" action="/submit">
-  @csrf
-  <input type="text" name="name" />
-  <button type="submit">Send</button>
+```blade
+<form method="POST" action="/csrf-demo">
+    @csrf
+    <button>Submit with a token</button>
 </form>
 ```
 
-If users step away for a while and the session expires or rotates, ask them to refresh the page to get a fresh token; it works as designed.
+`@csrf` renders a hidden input named `_token`. The browser sends it with the form. Laravel checks it against the token in the session.
 
-### AJAX and SPAs with Sanctum
+Here's the Laravel 13 detail that can make this confusing. The `PreventRequestForgery` middleware checks the browser's `Sec-Fetch-Site` header first. If it sees a trusted same-origin request, it can accept it without checking the token. If origin verification doesn't pass, the default is to check the token. That's the path I hit on the local HTTP site. Keep `@csrf` in your Blade forms so they work on that path too. [Laravel 13 request forgery protection](https://laravel.com/docs/13.x/csrf)
 
-#### Handling AJAX requests properly
+## Find the part that failed
 
-Laravel sets an `XSRF-TOKEN` cookie, and many libraries automatically send `X-XSRF-TOKEN` on same‑origin requests. You can also send the token explicitly with `X-CSRF-TOKEN` from a meta tag.
+1. **Find the failed request.** Open DevTools → Network, leave it open, and submit again. Select the `POST` that returned 419.
+2. **Look for the token.** A Blade form should have `_token` in the request payload. A JavaScript request may send `X-CSRF-TOKEN` or `X-XSRF-TOKEN` in the headers instead.
+3. **Look for the session cookie.** A request can have a token and still fail if the browser leaves out the session cookie. Check the actual request cookies and any warning the browser shows next to them.
+4. **Reload and try once more.** If the fresh page works, the old tab likely held a token from an expired or regenerated session. If the fresh page still fails, follow whichever piece was missing.
 
-```html
-<meta name="csrf-token" content="{{ csrf_token() }}" />
-```
+## If the session cookie is missing or keeps changing
 
-```javascript
-fetch('/submit', {
-  method: 'POST',
-  headers: {
-    'Content-Type': 'application/json',
-    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
-  },
-  body: JSON.stringify({ example: 1 })
-});
-```
+Start with the exact request URL. Is the form posting to the same host you used to load it? `localhost` and `127.0.0.1` are different cookie hosts. Check the cookie's domain, whether it requires HTTPS, and its `SameSite` setting against where the request comes from. The response's `Set-Cookie` header and the browser's cookie warnings tell you what was actually sent and accepted.
 
-Notes for Axios/jQuery users:
-- On same‑origin requests, Axios typically reads `XSRF-TOKEN` and sends `X-XSRF-TOKEN` automatically; jQuery can do similar with appropriate setup. You usually do not need to wire this header manually.
-- If a library expects a decoded value, URL‑decode the cookie before sending (for example, `decodeURIComponent`). See [Laravel CSRF docs](https://laravel.com/docs/csrf).
+If the cookie arrives but the session seems to reset on every request, look at where Laravel stores sessions. A file session lives on the server that wrote it. With several app servers, check whether they use the same session store and `APP_KEY`. If this started right after a config change, check the deployed values and [rebuild Laravel's config cache](/laravel-clear-cache) from that environment.
 
-#### SPAs with Sanctum
+## If only a JavaScript request fails
 
-For SPA authentication with cookies, initialize CSRF protection, then log in. Ensure cookie domain and SameSite settings match your architecture. Axios can send the header automatically on same‑origin requests.
+For a same-origin request, check how your client sends its token. `X-CSRF-TOKEN` carries the token from the page. `X-XSRF-TOKEN` carries the value from Laravel's `XSRF-TOKEN` cookie. The header and the session cookie have to reach the server on the same request. [Laravel's CSRF header examples](https://laravel.com/docs/13.x/csrf)
 
-```javascript
-// Initialize CSRF protection, then perform login
-await axios.get('/sanctum/csrf-cookie');
-await axios.post('/login', { email, password });
-```
+With a Sanctum SPA, start by checking that the browser successfully requests `/sanctum/csrf-cookie` before login. Then check that the login request includes the cookies and the token header. For an app and API on different subdomains, follow Sanctum's setup for stateful domains and credentialed requests. [Laravel 13 Sanctum SPA authentication](https://laravel.com/docs/13.x/sanctum#spa-authentication)
 
-If your SPA is on a different subdomain, enable credentials and set cookie/domain config accordingly:
-
-```javascript
-axios.defaults.withCredentials = true;
-```
-
-See [Laravel Sanctum: SPA authentication](https://laravel.com/docs/sanctum) and the [CSRF docs](https://laravel.com/docs/csrf).
-
-### Session and cookie configuration
-
-Check reasonable defaults in `config/session.php` and align them to your environment:
-
-```php
-'lifetime' => env('SESSION_LIFETIME', 120), // minutes
-'expire_on_close' => false,
-'http_only' => true, // HttpOnly
-'secure' => env('SESSION_SECURE_COOKIE', true),
-'same_site' => env('SESSION_SAME_SITE', 'lax'), // 'lax', 'strict', or 'none'
-'domain' => env('SESSION_DOMAIN', null),
-```
-
-Practical notes:
-- If `SameSite` is set to `none`, the cookie must also be `Secure` and the site must be served over HTTPS. Browsers otherwise reject the cookie. See this reminder and discussion in community answers and docs. 
-- Avoid setting `SESSION_DOMAIN` to an IP or a mismatched domain during development; leave it `null` unless you specifically need cross‑subdomain sharing. Browsers treat the cookie Domain attribute strictly. See MDN’s overview of [cookies](https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies).
-
-### Server configuration for Apache and Nginx
-
-Correct web server routing prevents Laravel from bypassing `public/index.php`.
-
-Apache: set your VirtualHost `DocumentRoot` to the application’s `public` directory and use Laravel’s default `public/.htaccess` with file/dir checks. Minimal rewrite section:
-
-```apache
-<IfModule mod_rewrite.c>
-  RewriteEngine On
-  RewriteCond %{REQUEST_FILENAME} !-f
-  RewriteCond %{REQUEST_FILENAME} !-d
-  RewriteRule ^ index.php [L]
-</IfModule>
-```
-
-Nginx: a minimal, copy‑pasteable server block that points `root` to `/public`, uses `try_files`, and forwards PHP to FPM:
-
-```nginx
-server {
-  listen 80;
-  server_name example.com;
-  root /var/www/your-app/public;
-  index index.php index.html;
-
-  location / {
-    try_files $uri $uri/ /index.php?$query_string;
-  }
-
-  location ~ \.php$ {
-    include fastcgi_params;
-    fastcgi_pass unix:/run/php/php8.2-fpm.sock; # adjust to your PHP-FPM socket or host:port
-    fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
-  }
-
-  location ~ /\.[^/]+ { deny all; }
-}
-```
-
-These patterns mirror widely used examples from community guides and the default Laravel `.htaccess`.
-
-## Laravel 11 vs 10 and earlier: excluding routes from CSRF
-
-When you must skip CSRF verification for specific endpoints like webhooks, prefer a targeted exclude.
-
-Laravel 11:
-
-```php
-// bootstrap/app.php
-use Illuminate\Foundation\Configuration\Middleware;
-
-return Application::configure(basePath: dirname(__DIR__))
-  ->withMiddleware(function (Middleware $middleware) {
-      $middleware->validateCsrfTokens(except: [
-          'webhook/*',
-      ]);
-  })
-  ->create();
-```
-
-Laravel 10 and earlier:
-
-```php
-// app/Http/Middleware/VerifyCsrfToken.php
-class VerifyCsrfToken extends Middleware
-{
-    protected $except = [
-        'webhook/*',
-    ];
-}
-```
-
-See Laravel’s [CSRF docs](https://laravel.com/docs/csrf) for details.
-
-## Troubleshooting checklist
-
-- Forms: `@csrf` present in every POST/PUT/PATCH/DELETE form; method spoofing is correct.
-- Session driver: confirm a stable driver (`file`, `redis`, etc.) and that sessions persist across requests.
-- Cookies: verify `XSRF-TOKEN` and `LARAVEL_SESSION` originate from the correct domain and path; confirm `Secure` and `SameSite` fit your setup.
-- AJAX: confirm your request includes `X-CSRF-TOKEN` or `X-XSRF-TOKEN` and that the browser is sending cookies.
-- Domains: avoid `SESSION_DOMAIN` mismatches and IP‑based domains that prevent cookies from sticking.
-- Protocol: do not mix HTTP and HTTPS between page load and API calls.
-
-## Additional troubleshooting tips
-
-- Use Artisan to clear build‑time caches that can confuse local testing:
-  ```shell
-  php artisan optimize:clear
-  php artisan cache:clear
-  php artisan config:clear
-  php artisan view:clear
-  ```
-- Quick server‑side session sanity check:
-  ```php
-  Route::get('/session-test', function () {
-      session(['test' => 'it works!']);
-      return session('test');
-  });
-  ```
-- Review Laravel’s logs in `storage/logs/laravel.log`.
-
-## FAQ
-
-- Is 419 a real HTTP status code?
-  No. It is a non‑standard status used by Laravel to indicate a CSRF mismatch or expired session. See the [HTTP status code list](https://en.wikipedia.org/wiki/List_of_HTTP_status_codes).
-
-- How do I fix 419 on Axios or fetch?
-  For same‑origin requests, Axios usually sends `X-XSRF-TOKEN` automatically from the `XSRF-TOKEN` cookie. Otherwise, set `X-CSRF-TOKEN` from a meta tag or decode and send the cookie yourself. For cross‑subdomain with Sanctum, call `/sanctum/csrf-cookie` and enable credentials. See [Laravel CSRF](https://laravel.com/docs/csrf) and [Sanctum](https://laravel.com/docs/sanctum).
-
-- How do I disable CSRF for webhooks in Laravel 11?
-  Use `validateCsrfTokens(except: [...])` in `bootstrap/app.php`. See the code and the [CSRF docs](https://laravel.com/docs/csrf).
-
-- Why do I get 419 after being idle?
-  Your session likely expired or was regenerated, which invalidates the token until you refresh the page. See [CSRF protection](https://laravel.com/docs/csrf).
-
-- Why does 419 happen on subdomains or IPs?
-  Cookies may not be sent if `SESSION_DOMAIN` is misconfigured or if you are testing on an IP where cookie domain rules differ. Browsers enforce cookie domain attributes strictly. See MDN on [cookies](https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies).
-
-- Why does the console show “Unknown status 419”?
-  Some tools label non‑standard statuses as “Unknown.” It is still the same CSRF/session issue described here.
-
-- Do I need both `X-CSRF-TOKEN` and `X-XSRF-TOKEN`?
-  No. Send one: either `X-CSRF-TOKEN` from a meta tag or `X-XSRF-TOKEN` derived from the `XSRF-TOKEN` cookie. See [Laravel CSRF docs](https://laravel.com/docs/csrf).
-
-## Conclusion
-
-The Laravel 419 error is almost always a solvable CSRF or session configuration issue. Start with `@csrf`, refresh if idle, confirm the AJAX header, validate session and cookie settings, and only then consider route exclusions. My preferred order is forms → AJAX headers → session and cookie settings → server routing → targeted CSRF excludes. For deeper reference, see Laravel’s official [CSRF protection documentation](https://laravel.com/docs/csrf) and [Sanctum docs](https://laravel.com/docs/sanctum).
-
-If you are still tightening forms, sessions, and API requests after the 419 fix, these are the next posts I would open:
-
-- [Close the Laravel security gaps that are easy to miss](/laravel-security-best-practices)
-- [Protect your API with Laravel Sanctum before it gets exposed](/laravel-sanctum-api-tokens-authentication)
-- [Fix the missing app key error before anything else breaks](/laravel-no-application-key-specified)
-- [Adjust Laravel 11 middleware without hunting through the framework](/customize-middleware-laravel-11)
-- [Write validation rules with less guesswork](/laravel-validation)
+I start with the request in the browser because it tells me where to look. A missing form field, an old tab, and a cookie the browser refused can all end up on the same 419 screen.

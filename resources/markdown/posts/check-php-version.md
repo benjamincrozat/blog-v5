@@ -31,7 +31,7 @@ PHP 8.5.9 (cli) ...
 
 That answers the common question. But it does not prove that your website, queue worker, or Docker container uses the same PHP installation.
 
-The latest stable release is PHP 8.5.9 as I update this guide. I keep the current stable and preview releases on my [latest PHP version page](/latest-php-version).
+To see whether your version is still supported, check the [latest PHP release and support dates](/latest-php-version).
 
 ## Pick the command that matches where PHP runs
 
