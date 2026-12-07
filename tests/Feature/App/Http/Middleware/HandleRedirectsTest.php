@@ -5,6 +5,7 @@ use App\Models\Redirect;
 use Illuminate\Http\Request;
 
 use function Pest\Laravel\get;
+use function Pest\Laravel\travel;
 
 use App\Http\Middleware\HandleRedirects;
 
@@ -29,17 +30,18 @@ it('serves an article when its old redirect URL is published again', function ()
         'to' => 'current-article',
     ]);
 
-    Post::factory()->create([
+    $restored = Post::factory()->create([
         'slug' => 'restored-article',
-        'title' => 'Restored article',
         'published_at' => now()->addDay(),
     ]);
 
     get('/restored-article')->assertRedirect('/current-article');
 
-    $this->travel(2)->days();
+    travel(2)->days();
 
-    get('/restored-article')->assertOk()->assertSee('Restored article');
+    get('/restored-article')
+        ->assertOk()
+        ->assertViewHas('post', fn (Post $post) => $post->is($restored));
 });
 
 it('preserves query string parameters on redirect', function () {
