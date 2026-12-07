@@ -40,6 +40,8 @@ Inside, I have put real thought into what appears first, what stays out of the w
 
 ## Still early
 
+I wrote up a small [Laravel N+1 query I traced in the browser and through MCP](/laravel-n-plus-one-new-debug-bar). The example app is in the repo if you want to run it.
+
 The New Debug Bar is not at version 1.0 yet, but it is ready to try. The [website and documentation](https://newdebugbar.com/docs) explain how to install it and cover the inspectors in more detail.
 
 I want the project to stay free and open source. If you find it useful, you can [sponsor my work on GitHub](https://github.com/sponsors/benjamincrozat). You can also support the project by [hiring me as a freelance Laravel developer](mailto:hello@benjamincrozat.com).
