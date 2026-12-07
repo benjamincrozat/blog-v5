@@ -189,24 +189,9 @@ Notice what happened there: PHP did **not** treat `example.com` as the host. It 
 
 That is exactly why `parse_url()` is good at parsing, but not something you should blindly trust as a validator.
 
-## Current request path: still a useful subcase
+## Get the path of the current request
 
-The old “current URL path” use case is still valid. It is just one specific use of `parse_url()`.
-
-If you want the current request path without the query string:
-
-```php
-$uri = $_SERVER['REQUEST_URI'] ?? '/';
-$path = parse_url($uri, PHP_URL_PATH) ?? '/';
-```
-
-That is a clean option for breadcrumbs, active navigation, and small vanilla-PHP routing logic.
-
-If you need the query string too:
-
-```php
-$query = parse_url($uri, PHP_URL_QUERY);
-```
+If PHP is already serving the request, `$_SERVER['REQUEST_URI']` has what you need. See [how to get the current URL path in PHP](/php-current-url-path) for the short version, including what happens to the query string and the equivalent in Laravel.
 
 ## Important `parse_url()` gotchas
 

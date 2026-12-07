@@ -21,6 +21,27 @@ it('redirects to the new slug when a redirect exists', function () {
         ->assertStatus(301);
 });
 
+it('serves an article when its old redirect URL is published again', function () {
+    Post::factory()->create(['slug' => 'current-article']);
+
+    Redirect::query()->create([
+        'from' => 'restored-article',
+        'to' => 'current-article',
+    ]);
+
+    Post::factory()->create([
+        'slug' => 'restored-article',
+        'title' => 'Restored article',
+        'published_at' => now()->addDay(),
+    ]);
+
+    get('/restored-article')->assertRedirect('/current-article');
+
+    $this->travel(2)->days();
+
+    get('/restored-article')->assertOk()->assertSee('Restored article');
+});
+
 it('preserves query string parameters on redirect', function () {
     $post = Post::factory()->create(['slug' => 'bar']);
 
